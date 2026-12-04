@@ -1,0 +1,13 @@
+FROM golang:1.24 AS build
+WORKDIR /src
+COPY guardian/ ./
+RUN CGO_ENABLED=0 go build -ldflags "-s -w" -o /out/guardian-server ./cmd/guardian-server \
+ && CGO_ENABLED=0 go build -ldflags "-s -w" -o /out/gdrn ./cmd/gdrn
+
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=build /out/guardian-server /usr/local/bin/guardian-server
+COPY --from=build /out/gdrn /usr/local/bin/gdrn
+ENV GUARDIAN_ADDR=:8787 GUARDIAN_DATA=/data
+VOLUME ["/data"]
+EXPOSE 8787
+ENTRYPOINT ["/usr/local/bin/guardian-server"]

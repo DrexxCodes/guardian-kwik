@@ -1,0 +1,12 @@
+services:
+  guardian:
+    build:
+      context: .
+      dockerfile: Dockerfile.guardian
+    ports:
+      - "8787:8787"
+    volumes:
+      - guardian-data:/data   # metadata + objects + archives: back these up together
+    restart: unless-stopped
+volumes:
+  guardian-data:

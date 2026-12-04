@@ -1,0 +1,6 @@
+bin/
+dist/
+guardian-data/
+.guardian/
+installer/payload/
+installer/output/

@@ -1,0 +1,14 @@
+# Snapshots
+
+A snapshot is the exact state of a project at one moment.
+
+- **Manifest**: `{version:1, files:[{path,hash,size,mode}]}` sorted by path. Its SHA-256 over canonical JSON is the manifest hash, computed by both client and server.
+- **Archive**: deterministic zip (sorted, fixed timestamps), so unchanged content yields the same archive hash.
+- **Version**: human label (`1.0.0`, `2026.12.01-1530`, `dev-abc123`), unique per project, immutable. `latest` is reserved.
+- **Identity**: snapshot id, manifest hash and archive hash. Versions are references.
+
+`gdrn push` without `--version` uses a timestamp version, and does nothing if an existing snapshot already has the same manifest hash.
+
+Ignore rules (`.guardianignore`): comments, `!` negation, trailing `/` for directories, leading or inner `/` to anchor, `*`, `?`, `**`. `.guardian/` is always excluded. Symlinks are skipped, never followed.
+
+Secret guard: see SECURITY.md.
