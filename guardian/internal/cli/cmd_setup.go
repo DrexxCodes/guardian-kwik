@@ -148,11 +148,23 @@ func statusCmd() *Command {
 				c.println("Server: %s", st.Server)
 			}
 			c.println("Connection: %s", conn)
+			switch st.Role {
+			case "ctor":
+				c.println("Role: creator (ctor)")
+			case "ctbr":
+				c.println("Role: contributor (ctbr)")
+			}
 			if st.LatestSnapshot != "" {
 				c.println("Latest Snapshot: %s", st.LatestSnapshot)
 			}
+			if st.PendingContributions != nil && *st.PendingContributions > 0 {
+				c.println("Pending Contributions: %d (see `gdrn pending`)", *st.PendingContributions)
+			}
 			if st.LocalChanges != nil {
 				c.println("Local Changes: %d", *st.LocalChanges)
+				if *st.LocalChanges > 0 {
+					c.println("\nRun `gdrn diff` to see which files changed.")
+				}
 			}
 			return nil
 		},

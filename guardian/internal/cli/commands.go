@@ -10,8 +10,8 @@ func rootCommand() *Command {
 		Short: "Guardian: local-first code preservation and snapshot sharing (Developed by Drexx Technologies)",
 		Usage: "<command> [flags]",
 		Sub: []*Command{
-			initCmd(), statusCmd(), connectCmd(), loginCmd(), logoutCmd(),
-			projectsCmd(), snapshotCmd(), snapshotsCmd(), pushCmd(), pullCmd(), restoreCmd(),
+			initCmd(), statusCmd(), diffCmd(), cleanCmd(), connectCmd(), loginCmd(), logoutCmd(),
+			projectsCmd(), snapshotCmd(), snapshotsCmd(), pushCmd(), pullCmd(), restoreCmd(), pendingCmd(), bumpedCmd(),
 			machinesCmd(), serverCmd(),
 		},
 	}

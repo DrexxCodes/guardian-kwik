@@ -32,6 +32,9 @@ var (
 	ErrNoServer               = errors.New("no guardian server configured")
 	ErrServerUnreachable      = errors.New("server unreachable")
 	ErrLocalModifications     = errors.New("local modifications detected")
+	ErrSubmissionNotFound     = errors.New("submission not found")
+	ErrSubmissionClosed       = errors.New("submission already resolved")
+	ErrBumpedNotFound         = errors.New("bumped version not found")
 )
 
 var registry = []struct {
@@ -58,6 +61,9 @@ var registry = []struct {
 	{"no_server", ErrNoServer},
 	{"server_unreachable", ErrServerUnreachable},
 	{"local_modifications", ErrLocalModifications},
+	{"submission_not_found", ErrSubmissionNotFound},
+	{"submission_closed", ErrSubmissionClosed},
+	{"bumped_not_found", ErrBumpedNotFound},
 }
 
 // Code returns the stable wire code for err, or "internal" if err is not a

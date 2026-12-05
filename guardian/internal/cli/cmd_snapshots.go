@@ -3,6 +3,7 @@ package cli
 import (
 	"flag"
 	"fmt"
+	"strings"
 
 	"github.com/drexx-technologies/guardian/internal/app"
 	"github.com/drexx-technologies/guardian/pkg/gerr"
@@ -52,13 +53,7 @@ func snapshotCmd() *Command {
 }
 
 func snapshotsCmd() *Command {
-	projFlag := func(fs *flag.FlagSet) { fs.String("project", "", "project (default: current project)") }
-	ref := func(c *Call) string {
-		if p := c.Str("project"); p != "" {
-			return p
-		}
-		return c.project().RemoteRef()
-	}
+	ref := projectRef
 	return &Command{
 		Name: "snapshots", Short: "List, show and delete server snapshots",
 		Sub: []*Command{
@@ -78,7 +73,11 @@ func snapshotsCmd() *Command {
 						return nil
 					}
 					for _, s := range list {
-						c.println("%-22s %5d files  %9s  %s", s.Version, s.FileCount, humanSize(s.Size), s.CreatedAt.Local().Format("2006-01-02 15:04"))
+						line := fmt.Sprintf("%-22s %-6s %5d files  %9s  %s", s.Version, channelTag(s.Channel), s.FileCount, humanSize(s.Size), s.CreatedAt.Local().Format("2006-01-02 15:04"))
+						if s.Message != "" {
+							line += "  " + oneLine(s.Message, 40)
+						}
+						c.println("%s", strings.TrimRight(line, " "))
 					}
 					if len(list) == 0 {
 						c.println("No snapshots yet.")
@@ -104,8 +103,11 @@ func snapshotsCmd() *Command {
 						writeJSON(c.RT.Out, s)
 						return nil
 					}
-					c.println("Version:  %s\nID:       %s\nManifest: %s\nArchive:  %s\nFiles:    %d\nSize:     %s\nCreated:  %s",
-						s.Version, s.ID, s.ManifestHash, s.ArchiveHash, s.FileCount, humanSize(s.Size), s.CreatedAt.Local().Format("2006-01-02 15:04:05"))
+					c.println("Version:  %s\nChannel:  %s\nID:       %s\nManifest: %s\nArchive:  %s\nFiles:    %d\nSize:     %s\nCreated:  %s",
+						s.Version, orPrime(s.Channel), s.ID, s.ManifestHash, s.ArchiveHash, s.FileCount, humanSize(s.Size), s.CreatedAt.Local().Format("2006-01-02 15:04:05"))
+					if s.Message != "" {
+						c.println("Message:  %s", s.Message)
+					}
 					return nil
 				},
 			},
@@ -143,4 +145,19 @@ func snapshotsCmd() *Command {
 			},
 		},
 	}
+}
+
+func orPrime(ch string) string {
+	if ch == "" {
+		return "prime"
+	}
+	return ch
+}
+
+// channelTag is the short channel label in lists; prime is the quiet default.
+func channelTag(ch string) string {
+	if ch == "" || ch == "prime" {
+		return ""
+	}
+	return "[" + ch + "]"
 }

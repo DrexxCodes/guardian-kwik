@@ -14,6 +14,10 @@ type StatusResult struct {
 	ConnectionNote string `json:"connection_note,omitempty"`
 	LatestSnapshot string `json:"latest_snapshot,omitempty"`
 	LocalChanges   *int   `json:"local_changes,omitempty"`
+	// Role is "ctor" (creator) or "ctbr" (contributor) on this project, and
+	// PendingContributions counts what is waiting for a creator's review.
+	Role                 string `json:"role,omitempty"`
+	PendingContributions *int   `json:"pending_contributions,omitempty"`
 }
 
 // Status reports project, connection and local-change state. It degrades
@@ -39,6 +43,15 @@ func (a *App) Status(ctx context.Context, dir string) (*StatusResult, error) {
 	if err != nil {
 		res.ConnectionNote = err.Error()
 		return res, nil
+	}
+	if p, err := authed.Client.GetProject(ctx, pc.RemoteRef()); err == nil {
+		res.Role = p.Role
+		if p.Role == "ctor" {
+			if subs, err := authed.Client.ListSubmissions(ctx, p.ID, false); err == nil {
+				n := len(subs)
+				res.PendingContributions = &n
+			}
+		}
 	}
 	snap, err := authed.Client.GetSnapshot(ctx, pc.RemoteRef(), "latest")
 	if err != nil {

@@ -26,7 +26,7 @@ func projectsCmd() *Command {
 						return nil
 					}
 					for _, p := range ps {
-						c.println("%-24s %s", p.Slug, p.ID)
+						c.println("%-24s %-4s %s", p.Slug, p.Role, p.ID)
 					}
 					if len(ps) == 0 {
 						c.println("No projects yet. Run `gdrn push` in a project to create one.")

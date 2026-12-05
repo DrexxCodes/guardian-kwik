@@ -4,12 +4,12 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/drexx-technologies/guardian/internal/audit"
 	"github.com/drexx-technologies/guardian/internal/auth"
 	"github.com/drexx-technologies/guardian/internal/domain"
-	"github.com/drexx-technologies/guardian/internal/ids"
 	"github.com/drexx-technologies/guardian/internal/repository"
 	"github.com/drexx-technologies/guardian/internal/storage"
 	"github.com/drexx-technologies/guardian/pkg/gerr"
@@ -22,78 +22,63 @@ type ProjectResolver interface {
 	Resolve(ctx context.Context, actor domain.User, ref string, action auth.Action) (domain.Project, error)
 }
 
-// RegisterRequest is the input to Service.Register.
-type RegisterRequest struct {
-	Version     string
-	ArchiveHash string
-	MachineID   string
-	Manifest    models.Manifest
-}
+const maxMessageBytes = 2000
 
 // Service is the server-side snapshot service.
 type Service struct {
-	repo      repository.SnapshotRepository
-	projects  ProjectResolver
-	objects   storage.ObjectStore
-	artifacts storage.ArtifactStore
-	audit     audit.Recorder
-	now       func() time.Time
+	repo        repository.SnapshotRepository
+	submissions repository.SubmissionRepository
+	bumped      repository.BumpedRepository
+	projects    ProjectResolver
+	objects     storage.ObjectStore
+	artifacts   storage.ArtifactStore
+	audit       audit.Recorder
+	now         func() time.Time
 }
 
 // NewService builds the snapshot service.
-func NewService(repo repository.SnapshotRepository, projects ProjectResolver, objects storage.ObjectStore, artifacts storage.ArtifactStore, rec audit.Recorder) *Service {
-	return &Service{repo: repo, projects: projects, objects: objects, artifacts: artifacts, audit: rec, now: time.Now}
+func NewService(repo repository.SnapshotRepository, sub repository.SubmissionRepository, bumped repository.BumpedRepository, projects ProjectResolver, objects storage.ObjectStore, artifacts storage.ArtifactStore, rec audit.Recorder) *Service {
+	return &Service{repo: repo, submissions: sub, bumped: bumped, projects: projects, objects: objects, artifacts: artifacts, audit: rec, now: time.Now}
 }
 
-// Register records an immutable snapshot after verifying that every object
-// and the archive have already been uploaded. The manifest hash is computed
-// by the server, never trusted from the client.
-func (s *Service) Register(ctx context.Context, actor domain.User, projectRef string, req RegisterRequest) (domain.Snapshot, error) {
-	p, err := s.projects.Resolve(ctx, actor, projectRef, auth.ActionSnapshotPush)
+// prepare verifies a pushed snapshot (manifest, objects, archive) and stores
+// the canonical manifest. It is shared by versions and submissions.
+func (s *Service) prepare(ctx context.Context, archiveHash string, m models.Manifest) (mhash string, asize int64, err error) {
+	if err := ValidateManifest(m); err != nil {
+		return "", 0, err
+	}
+	if err := hashing.Validate(archiveHash); err != nil {
+		return "", 0, err
+	}
+	mhash, canon, err := HashManifest(m)
 	if err != nil {
-		return domain.Snapshot{}, err
+		return "", 0, err
 	}
-	if err := ValidateVersion(req.Version); err != nil {
-		return domain.Snapshot{}, err
+	if err := s.requireObjects(ctx, m); err != nil {
+		return "", 0, err
 	}
-	if err := ValidateManifest(req.Manifest); err != nil {
-		return domain.Snapshot{}, err
-	}
-	if err := hashing.Validate(req.ArchiveHash); err != nil {
-		return domain.Snapshot{}, err
-	}
-	mhash, canon, err := HashManifest(req.Manifest)
+	ok, err := s.artifacts.Exists(ctx, archiveHash)
 	if err != nil {
-		return domain.Snapshot{}, err
-	}
-	if err := s.requireObjects(ctx, req.Manifest); err != nil {
-		return domain.Snapshot{}, err
-	}
-	ok, err := s.artifacts.Exists(ctx, req.ArchiveHash)
-	if err != nil {
-		return domain.Snapshot{}, err
+		return "", 0, err
 	}
 	if !ok {
-		return domain.Snapshot{}, gerr.Wrap(gerr.ErrObjectNotFound, "archive %s has not been uploaded", req.ArchiveHash)
+		return "", 0, gerr.Wrap(gerr.ErrObjectNotFound, "archive %s has not been uploaded", archiveHash)
 	}
-	asize, err := s.artifacts.Size(ctx, req.ArchiveHash)
-	if err != nil {
-		return domain.Snapshot{}, err
+	if asize, err = s.artifacts.Size(ctx, archiveHash); err != nil {
+		return "", 0, err
 	}
 	if _, err := s.objects.Put(ctx, mhash, bytes.NewReader(canon)); err != nil {
-		return domain.Snapshot{}, err
+		return "", 0, err
 	}
-	snap := domain.Snapshot{
-		ID: ids.New("snap"), ProjectID: p.ID, Version: req.Version, CreatedBy: actor.ID,
-		MachineID: req.MachineID, ManifestHash: mhash, ArchiveHash: req.ArchiveHash,
-		Size: TotalSize(req.Manifest), ArchiveSize: asize, FileCount: len(req.Manifest.Files),
-		CreatedAt: s.now().UTC(),
+	return mhash, asize, nil
+}
+
+func cleanMessage(msg string) (string, error) {
+	msg = strings.TrimSpace(msg)
+	if len(msg) > maxMessageBytes {
+		return "", gerr.Wrap(gerr.ErrInvalidInput, "message is too long (max %d bytes)", maxMessageBytes)
 	}
-	if err := s.repo.Create(ctx, snap); err != nil {
-		return domain.Snapshot{}, err
-	}
-	s.audit.Record(ctx, domain.AuditEntry{UserID: actor.ID, MachineID: req.MachineID, Action: audit.ActionSnapshotCreated, Resource: "snapshot:" + snap.ID})
-	return snap, nil
+	return msg, nil
 }
 
 func (s *Service) requireObjects(ctx context.Context, m models.Manifest) error {
@@ -137,6 +122,13 @@ func (s *Service) GetByVersion(ctx context.Context, actor domain.User, projectRe
 	if err != nil {
 		return domain.Snapshot{}, err
 	}
+	if strings.HasPrefix(version, "sub_") {
+		sub, err := s.GetSubmission(ctx, actor, version)
+		if err != nil || sub.ProjectID != p.ID {
+			return domain.Snapshot{}, gerr.Wrap(gerr.ErrSubmissionNotFound, "%s", version)
+		}
+		return submissionView(sub), nil
+	}
 	if version == "latest" || version == "" {
 		all, err := s.repo.ListByProject(ctx, p.ID)
 		if err != nil {
@@ -152,6 +144,13 @@ func (s *Service) GetByVersion(ctx context.Context, actor domain.User, projectRe
 
 // Get returns a snapshot the actor may read.
 func (s *Service) Get(ctx context.Context, actor domain.User, id string) (domain.Snapshot, error) {
+	if strings.HasPrefix(id, "sub_") {
+		sub, err := s.GetSubmission(ctx, actor, id)
+		if err != nil {
+			return domain.Snapshot{}, gerr.Wrap(gerr.ErrSnapshotNotFound, "%s", id)
+		}
+		return submissionView(sub), nil
+	}
 	snap, err := s.repo.GetByID(ctx, id)
 	if err != nil {
 		return domain.Snapshot{}, err

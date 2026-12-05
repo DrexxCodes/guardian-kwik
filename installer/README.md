@@ -170,6 +170,7 @@ ISCC.exe /DMyAppVersion=0.3.0 GuardianKwik.iss
 | `build.ps1`, `build.sh` | Build the payload (and compile, on Windows) |
 | `scripts/start-guardian-server.cmd` | Start Menu launcher for the server. Sets `GUARDIAN_DATA` to `%LOCALAPPDATA%\Guardian\data` unless already set |
 | `scripts/create-admin.ps1` | Creates the first admin, reading the password without echoing it |
+| `scripts/create-user.ps1` | Creates a regular user (a contributor), same prompt; the Start menu has a shortcut for each |
 | `tools/mdtotxt/` | Small Go tool that turns `INSTALL.md` into plain ASCII text for the wizard |
 | `payload/` | Generated. Binaries and wizard text. Git-ignored |
 | `output/` | Generated installer. Git-ignored |

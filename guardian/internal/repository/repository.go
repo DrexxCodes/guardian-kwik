@@ -52,11 +52,29 @@ type SessionRepository interface {
 	DeleteByTokenHash(ctx context.Context, hash string) error
 }
 
-// PermissionRepository persists per-project roles.
-type PermissionRepository interface {
-	Set(ctx context.Context, p domain.Permission) error
-	Get(ctx context.Context, projectID, userID string) (domain.Role, bool, error)
-	ListByUser(ctx context.Context, userID string) ([]domain.Permission, error)
+// SubmissionRepository persists contributor submissions. Unlike snapshots
+// they change state (pending, approved, dismissed), so Update exists here.
+type SubmissionRepository interface {
+	// Create stores s and assigns the next per-project Seq.
+	Create(ctx context.Context, s domain.Submission) (domain.Submission, error)
+	// GetByID fails with ErrSubmissionNotFound when absent.
+	GetByID(ctx context.Context, id string) (domain.Submission, error)
+	// ListByProject returns submissions oldest first.
+	ListByProject(ctx context.Context, projectID string) ([]domain.Submission, error)
+	Update(ctx context.Context, s domain.Submission) error
+	DeleteByProject(ctx context.Context, projectID string) error
+}
+
+// BumpedRepository persists versions replaced by a forced push.
+type BumpedRepository interface {
+	// Create stores b and assigns the next per-project Seq.
+	Create(ctx context.Context, b domain.Bumped) (domain.Bumped, error)
+	// GetByID fails with ErrBumpedNotFound when absent.
+	GetByID(ctx context.Context, id string) (domain.Bumped, error)
+	// ListByProject returns entries oldest first.
+	ListByProject(ctx context.Context, projectID string) ([]domain.Bumped, error)
+	Update(ctx context.Context, b domain.Bumped) error
+	Delete(ctx context.Context, id string) error
 	DeleteByProject(ctx context.Context, projectID string) error
 }
 

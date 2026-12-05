@@ -279,27 +279,9 @@ func install(from, dest string, m models.Manifest) error {
 
 // LocalChanges counts files that differ between the working tree and a manifest.
 func LocalChanges(ctx context.Context, root string, m models.Manifest) (added, modified, removed int, err error) {
-	matcher, err := snapshots.LoadMatcher(root)
+	cs, err := diffManifest(ctx, root, m)
 	if err != nil {
 		return 0, 0, 0, err
 	}
-	res, err := snapshots.Scan(ctx, root, snapshots.ScanOptions{Matcher: matcher})
-	if err != nil {
-		return 0, 0, 0, err
-	}
-	want := make(map[string]string, len(m.Files))
-	for _, f := range m.Files {
-		want[f.Path] = f.Hash
-	}
-	for _, f := range res.Files {
-		h, ok := want[f.Entry.Path]
-		switch {
-		case !ok:
-			added++
-		case h != f.Entry.Hash:
-			modified++
-		}
-		delete(want, f.Entry.Path)
-	}
-	return added, modified, len(want), nil
+	return len(cs.Added), len(cs.Modified), len(cs.Removed), nil
 }

@@ -48,7 +48,7 @@ func (s *Server) listProjects(w http.ResponseWriter, r *http.Request, actor doma
 	}
 	out := models.ProjectListResponse{Projects: make([]models.ProjectResponse, 0, len(ps))}
 	for _, p := range ps {
-		out.Projects = append(out.Projects, toProject(p))
+		out.Projects = append(out.Projects, s.toProject(actor, p))
 	}
 	writeJSON(w, http.StatusOK, out)
 	return nil
@@ -63,7 +63,7 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request, actor dom
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusCreated, toProject(p))
+	writeJSON(w, http.StatusCreated, s.toProject(actor, p))
 	return nil
 }
 
@@ -72,7 +72,7 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request, actor domain
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, toProject(p))
+	writeJSON(w, http.StatusOK, s.toProject(actor, p))
 	return nil
 }
 

@@ -64,10 +64,13 @@ type CreateProjectRequest struct {
 
 // ProjectResponse describes a project.
 type ProjectResponse struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	Slug      string    `json:"slug"`
-	Owner     string    `json:"owner"`
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Slug  string `json:"slug"`
+	Owner string `json:"owner"`
+	// Role is the caller's role on this project: "ctor" (creator) or "ctbr"
+	// (contributor).
+	Role      string    `json:"role,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
@@ -84,6 +87,14 @@ type CreateSnapshotRequest struct {
 	ArchiveHash string   `json:"archive_hash"`
 	MachineID   string   `json:"machine_id,omitempty"`
 	Manifest    Manifest `json:"manifest"`
+	// Channel is alpha, beta, rc or prime (empty = prime).
+	Channel string `json:"channel,omitempty"`
+	Message string `json:"message,omitempty"`
+	// Force replaces an existing version of the same name, keeping the old one
+	// as a bumped version. Without it a taken name gets -a, -b, ... .
+	Force bool `json:"force,omitempty"`
+	// Approves is the id of the pending submission this push accepts.
+	Approves string `json:"approves,omitempty"`
 }
 
 // SnapshotResponse describes a registered snapshot.
@@ -99,6 +110,13 @@ type SnapshotResponse struct {
 	Size         int64     `json:"size"`
 	ArchiveSize  int64     `json:"archive_size"`
 	FileCount    int       `json:"file_count"`
+	Channel      string    `json:"channel,omitempty"`
+	Message      string    `json:"message,omitempty"`
+	// RenamedFrom and BumpedRef are only set in the response to a push:
+	// the requested version when a -a/-b suffix was added, and the list
+	// number of the version a forced push replaced.
+	RenamedFrom string `json:"renamed_from,omitempty"`
+	BumpedRef   string `json:"bumped_ref,omitempty"`
 }
 
 // SnapshotListResponse lists snapshots, newest first.
@@ -140,4 +158,77 @@ type MachineResponse struct {
 // MachineListResponse lists machines.
 type MachineListResponse struct {
 	Machines []MachineResponse `json:"machines"`
+}
+
+// SubmitRequest hands a contributor's snapshot to the project creator.
+type SubmitRequest struct {
+	ArchiveHash string   `json:"archive_hash"`
+	MachineID   string   `json:"machine_id,omitempty"`
+	Manifest    Manifest `json:"manifest"`
+	Message     string   `json:"message,omitempty"`
+	// Version is an optional suggestion; the creator picks the real version.
+	Version string `json:"version,omitempty"`
+}
+
+// SubmissionResponse describes a contributor's submission.
+type SubmissionResponse struct {
+	ID              string     `json:"id"`
+	Seq             int        `json:"seq"`
+	ProjectID       string     `json:"project_id"`
+	Author          string     `json:"author"`
+	AuthorID        string     `json:"author_id"`
+	Message         string     `json:"message,omitempty"`
+	ProposedVersion string     `json:"proposed_version,omitempty"`
+	BaseVersion     string     `json:"base_version,omitempty"`
+	Status          string     `json:"status"`
+	ResolvedBy      string     `json:"resolved_by,omitempty"`
+	ResolvedAt      *time.Time `json:"resolved_at,omitempty"`
+	ApprovedVersion string     `json:"approved_version,omitempty"`
+	ManifestHash    string     `json:"manifest_hash"`
+	FileCount       int        `json:"file_count"`
+	Size            int64      `json:"size"`
+	CreatedAt       time.Time  `json:"created_at"`
+}
+
+// SubmissionListResponse lists submissions, oldest first.
+type SubmissionListResponse struct {
+	Submissions []SubmissionResponse `json:"submissions"`
+}
+
+// BumpedResponse describes a version that a forced push replaced.
+type BumpedResponse struct {
+	ID           string     `json:"id"`
+	Seq          int        `json:"seq"`
+	ProjectID    string     `json:"project_id"`
+	Version      string     `json:"version"`
+	SnapshotID   string     `json:"snapshot_id"`
+	Channel      string     `json:"channel,omitempty"`
+	Message      string     `json:"message,omitempty"`
+	CreatedAt    time.Time  `json:"created_at"`
+	CreatedBy    string     `json:"created_by"`
+	BumpedAt     time.Time  `json:"bumped_at"`
+	BumpedBy     string     `json:"bumped_by"`
+	ManifestHash string     `json:"manifest_hash"`
+	FileCount    int        `json:"file_count"`
+	Size         int64      `json:"size"`
+	Restored     bool       `json:"restored,omitempty"`
+	RestoredAs   string     `json:"restored_as,omitempty"`
+	RestoredAt   *time.Time `json:"restored_at,omitempty"`
+}
+
+// BumpedListResponse lists bumped versions, oldest first.
+type BumpedListResponse struct {
+	Bumped []BumpedResponse `json:"bumped"`
+}
+
+// RestoreBumpedRequest restores a bumped version. An empty Version means
+// "under its old name, or old-name-a, -b, ... if that is taken".
+type RestoreBumpedRequest struct {
+	Version string `json:"version,omitempty"`
+}
+
+// RestoreBumpedResponse returns the version that came back.
+type RestoreBumpedResponse struct {
+	Snapshot SnapshotResponse `json:"snapshot"`
+	Bumped   BumpedResponse   `json:"bumped"`
 }

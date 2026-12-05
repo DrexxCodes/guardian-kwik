@@ -27,11 +27,18 @@ type ProjectService interface {
 	List(ctx context.Context, actor domain.User) ([]domain.Project, error)
 	Get(ctx context.Context, actor domain.User, ref string) (domain.Project, error)
 	Delete(ctx context.Context, actor domain.User, ref string) error
+	RoleOf(actor domain.User, p domain.Project) domain.Role
 }
 
 // SnapshotService is what the API needs from snapshots.
 type SnapshotService interface {
-	Register(ctx context.Context, actor domain.User, project string, req snapshots.RegisterRequest) (domain.Snapshot, error)
+	Register(ctx context.Context, actor domain.User, project string, req snapshots.RegisterRequest) (snapshots.RegisterResult, error)
+	Submit(ctx context.Context, actor domain.User, project string, req snapshots.SubmitRequest) (domain.Submission, error)
+	ListSubmissions(ctx context.Context, actor domain.User, project string, includeResolved bool) ([]domain.Submission, error)
+	GetSubmission(ctx context.Context, actor domain.User, id string) (domain.Submission, error)
+	DismissSubmission(ctx context.Context, actor domain.User, id string) (domain.Submission, error)
+	ListBumped(ctx context.Context, actor domain.User, project string, all bool) ([]domain.Bumped, error)
+	RestoreBumped(ctx context.Context, actor domain.User, project, ref, version string) (domain.Snapshot, domain.Bumped, error)
 	List(ctx context.Context, actor domain.User, project string) ([]domain.Snapshot, error)
 	GetByVersion(ctx context.Context, actor domain.User, project, version string) (domain.Snapshot, error)
 	Get(ctx context.Context, actor domain.User, id string) (domain.Snapshot, error)
@@ -101,6 +108,14 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /v1/projects/{id}/snapshots", s.authed(s.listSnapshots))
 	m.HandleFunc("POST /v1/projects/{id}/snapshots", s.authed(s.createSnapshot))
 	m.HandleFunc("GET /v1/projects/{id}/snapshots/{version}", s.authed(s.getSnapshotByVersion))
+
+	m.HandleFunc("POST /v1/projects/{id}/submissions", s.authed(s.submitSnapshot))
+	m.HandleFunc("GET /v1/projects/{id}/submissions", s.authed(s.listSubmissions))
+	m.HandleFunc("GET /v1/submissions/{id}", s.authed(s.getSubmission))
+	m.HandleFunc("POST /v1/submissions/{id}/dismiss", s.authed(s.dismissSubmission))
+
+	m.HandleFunc("GET /v1/projects/{id}/bumped", s.authed(s.listBumped))
+	m.HandleFunc("POST /v1/projects/{id}/bumped/{ref}/restore", s.authed(s.restoreBumped))
 
 	m.HandleFunc("DELETE /v1/snapshots/{id}", s.authed(s.deleteSnapshot))
 	m.HandleFunc("GET /v1/snapshots/{id}/manifest", s.authed(s.snapshotManifest))

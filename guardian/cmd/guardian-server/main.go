@@ -4,6 +4,7 @@
 //
 //	guardian-server [--addr :8787] [--data ./guardian-data]
 //	guardian-server admin create <username>   (password from GUARDIAN_ADMIN_PASSWORD or stdin)
+//	guardian-server user create <username>    (a contributor account; password from GUARDIAN_USER_PASSWORD or stdin)
 //	guardian-server --version
 package main
 
@@ -56,13 +57,16 @@ func run(args []string) int {
 	}
 	rest := fs.Args()
 	if len(rest) >= 2 && rest[0] == "admin" && rest[1] == "create" {
-		return createAdmin(srv, rest[2:])
+		return createAccount(srv, rest[2:], true)
+	}
+	if len(rest) >= 2 && rest[0] == "user" && rest[1] == "create" {
+		return createAccount(srv, rest[2:], false)
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if n, _ := srv.Auth().UserCount(ctx); n == 0 {
-		cfg.Logger.Warn("no users exist; create an admin with: guardian-server admin create <username>")
+		cfg.Logger.Warn("no users exist; create an admin with: guardian-server admin create <username>, then teammates with: guardian-server user create <username>")
 	}
 	if err := srv.Run(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
@@ -71,23 +75,30 @@ func run(args []string) int {
 	return 0
 }
 
-func createAdmin(srv *server.Server, args []string) int {
+// createAccount makes an admin (server operator: acts as creator on every
+// project) or a regular user (a contributor on every project except the ones
+// they create themselves).
+func createAccount(srv *server.Server, args []string, admin bool) int {
+	kind, env := "user", "GUARDIAN_USER_PASSWORD"
+	if admin {
+		kind, env = "admin", "GUARDIAN_ADMIN_PASSWORD"
+	}
 	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "usage: guardian-server admin create <username>")
+		fmt.Fprintf(os.Stderr, "usage: guardian-server %s create <username>\n", kind)
 		return 2
 	}
-	password := os.Getenv("GUARDIAN_ADMIN_PASSWORD")
+	password := os.Getenv(env)
 	if password == "" {
 		fmt.Fprint(os.Stderr, "Password (min 8 characters): ")
 		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 		password = strings.TrimRight(line, "\r\n")
 	}
-	u, err := srv.Auth().CreateUser(context.Background(), args[0], password, true)
+	u, err := srv.Auth().CreateUser(context.Background(), args[0], password, admin)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		return 1
 	}
-	fmt.Printf("Created admin user %q\n", u.Username)
+	fmt.Printf("Created %s %q\n", kind, u.Username)
 	return 0
 }
 

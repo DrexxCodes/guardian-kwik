@@ -80,9 +80,11 @@ func classify(err error) (int, string, string) {
 	case errors.As(err, &mbe), errors.Is(err, gerr.ErrPayloadTooLarge):
 		return http.StatusRequestEntityTooLarge, gerr.Code(gerr.ErrPayloadTooLarge), "payload too large"
 	case errors.Is(err, gerr.ErrProjectNotFound), errors.Is(err, gerr.ErrSnapshotNotFound),
-		errors.Is(err, gerr.ErrObjectNotFound), errors.Is(err, gerr.ErrPackageNotFound):
+		errors.Is(err, gerr.ErrObjectNotFound), errors.Is(err, gerr.ErrPackageNotFound),
+		errors.Is(err, gerr.ErrSubmissionNotFound), errors.Is(err, gerr.ErrBumpedNotFound):
 		return http.StatusNotFound, gerr.Code(err), err.Error()
-	case errors.Is(err, gerr.ErrProjectExists), errors.Is(err, gerr.ErrVersionExists), errors.Is(err, gerr.ErrUserExists):
+	case errors.Is(err, gerr.ErrProjectExists), errors.Is(err, gerr.ErrVersionExists), errors.Is(err, gerr.ErrUserExists),
+		errors.Is(err, gerr.ErrSubmissionClosed):
 		return http.StatusConflict, gerr.Code(err), err.Error()
 	case errors.Is(err, gerr.ErrAuthenticationRequired), errors.Is(err, gerr.ErrInvalidCredentials):
 		return http.StatusUnauthorized, gerr.Code(err), err.Error()

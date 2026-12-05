@@ -64,6 +64,52 @@ func (c *HTTPClient) CreateSnapshot(ctx context.Context, project string, req mod
 	return out, c.doJSON(ctx, http.MethodPost, "/v1/projects/"+esc(project)+"/snapshots", req, &out)
 }
 
+// SubmitSnapshot implements protocol.Client.
+func (c *HTTPClient) SubmitSnapshot(ctx context.Context, project string, req models.SubmitRequest) (models.SubmissionResponse, error) {
+	var out models.SubmissionResponse
+	return out, c.doJSON(ctx, http.MethodPost, "/v1/projects/"+esc(project)+"/submissions", req, &out)
+}
+
+// ListSubmissions implements protocol.Client.
+func (c *HTTPClient) ListSubmissions(ctx context.Context, project string, all bool) ([]models.SubmissionResponse, error) {
+	path := "/v1/projects/" + esc(project) + "/submissions"
+	if all {
+		path += "?all=1"
+	}
+	var out models.SubmissionListResponse
+	err := c.doJSON(ctx, http.MethodGet, path, nil, &out)
+	return out.Submissions, err
+}
+
+// GetSubmission implements protocol.Client.
+func (c *HTTPClient) GetSubmission(ctx context.Context, id string) (models.SubmissionResponse, error) {
+	var out models.SubmissionResponse
+	return out, c.doJSON(ctx, http.MethodGet, "/v1/submissions/"+esc(id), nil, &out)
+}
+
+// DismissSubmission implements protocol.Client.
+func (c *HTTPClient) DismissSubmission(ctx context.Context, id string) (models.SubmissionResponse, error) {
+	var out models.SubmissionResponse
+	return out, c.doJSON(ctx, http.MethodPost, "/v1/submissions/"+esc(id)+"/dismiss", nil, &out)
+}
+
+// ListBumped implements protocol.Client.
+func (c *HTTPClient) ListBumped(ctx context.Context, project string, all bool) ([]models.BumpedResponse, error) {
+	path := "/v1/projects/" + esc(project) + "/bumped"
+	if all {
+		path += "?all=1"
+	}
+	var out models.BumpedListResponse
+	err := c.doJSON(ctx, http.MethodGet, path, nil, &out)
+	return out.Bumped, err
+}
+
+// RestoreBumped implements protocol.Client.
+func (c *HTTPClient) RestoreBumped(ctx context.Context, project, ref, version string) (models.RestoreBumpedResponse, error) {
+	var out models.RestoreBumpedResponse
+	return out, c.doJSON(ctx, http.MethodPost, "/v1/projects/"+esc(project)+"/bumped/"+esc(ref)+"/restore", models.RestoreBumpedRequest{Version: version}, &out)
+}
+
 // ListSnapshots implements protocol.Client.
 func (c *HTTPClient) ListSnapshots(ctx context.Context, project string) ([]models.SnapshotResponse, error) {
 	var out models.SnapshotListResponse

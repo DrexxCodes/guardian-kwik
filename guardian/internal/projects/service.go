@@ -25,20 +25,26 @@ func Slugify(name string) string {
 
 // Service manages projects.
 type Service struct {
-	projects  repository.ProjectRepository
-	snapshots repository.SnapshotRepository
-	perms     repository.PermissionRepository
-	authz     *auth.Authorizer
-	audit     audit.Recorder
-	now       func() time.Time
+	projects    repository.ProjectRepository
+	snapshots   repository.SnapshotRepository
+	submissions repository.SubmissionRepository
+	bumped      repository.BumpedRepository
+	authz       *auth.Authorizer
+	audit       audit.Recorder
+	now         func() time.Time
 }
 
 // NewService builds the project service.
-func NewService(p repository.ProjectRepository, s repository.SnapshotRepository, perms repository.PermissionRepository, authz *auth.Authorizer, rec audit.Recorder) *Service {
-	return &Service{projects: p, snapshots: s, perms: perms, authz: authz, audit: rec, now: time.Now}
+func NewService(p repository.ProjectRepository, s repository.SnapshotRepository, sub repository.SubmissionRepository, b repository.BumpedRepository, authz *auth.Authorizer, rec audit.Recorder) *Service {
+	return &Service{projects: p, snapshots: s, submissions: sub, bumped: b, authz: authz, audit: rec, now: time.Now}
 }
 
-// Create makes a project owned by actor.
+// RoleOf is the actor's role on a project, for labelling API responses.
+func (s *Service) RoleOf(actor domain.User, p domain.Project) domain.Role {
+	return auth.RoleOf(actor, p)
+}
+
+// Create makes a project; actor becomes its creator.
 func (s *Service) Create(ctx context.Context, actor domain.User, name string) (domain.Project, error) {
 	name = strings.TrimSpace(name)
 	slug := Slugify(name)
@@ -50,47 +56,31 @@ func (s *Service) Create(ctx context.Context, actor domain.User, name string) (d
 	if err := s.projects.Create(ctx, p); err != nil {
 		return domain.Project{}, err
 	}
-	if err := s.perms.Set(ctx, domain.Permission{ProjectID: p.ID, UserID: actor.ID, Role: domain.RoleOwner}); err != nil {
-		_ = s.projects.Delete(ctx, p.ID)
-		return domain.Project{}, err
-	}
 	s.audit.Record(ctx, domain.AuditEntry{UserID: actor.ID, Action: audit.ActionProjectCreated, Resource: "project:" + p.ID})
 	return p, nil
 }
 
-// List returns the projects the actor can read.
+// List returns every project: all signed-in users are at least contributors,
+// and contributors can read everything.
 func (s *Service) List(ctx context.Context, actor domain.User) ([]domain.Project, error) {
-	visible, all, err := s.authz.VisibleProjectIDs(ctx, actor)
+	all, err := s.projects.List(ctx)
 	if err != nil {
 		return nil, err
 	}
-	all2, err := s.projects.List(ctx)
-	if err != nil {
-		return nil, err
+	if all == nil {
+		all = []domain.Project{}
 	}
-	out := make([]domain.Project, 0, len(all2))
-	for _, p := range all2 {
-		if all || visible[p.ID] {
-			out = append(out, p)
-		}
-	}
-	return out, nil
+	return all, nil
 }
 
-// Resolve finds a project by ID or slug and checks the action. A user with
-// no access at all gets ErrProjectNotFound so project existence is not leaked.
+// Resolve finds a project by ID or slug and checks the action.
 func (s *Service) Resolve(ctx context.Context, actor domain.User, ref string, action auth.Action) (domain.Project, error) {
 	p, err := s.lookup(ctx, ref)
 	if err != nil {
 		return domain.Project{}, err
 	}
-	if err := s.authz.Can(ctx, actor, p.ID, auth.ActionProjectRead); err != nil {
-		return domain.Project{}, gerr.Wrap(gerr.ErrProjectNotFound, "%s", ref)
-	}
-	if action != auth.ActionProjectRead {
-		if err := s.authz.Can(ctx, actor, p.ID, action); err != nil {
-			return domain.Project{}, err
-		}
+	if err := s.authz.Can(ctx, actor, p.ID, action); err != nil {
+		return domain.Project{}, err
 	}
 	return p, nil
 }
@@ -120,7 +110,10 @@ func (s *Service) Delete(ctx context.Context, actor domain.User, ref string) err
 	if err := s.snapshots.DeleteByProject(ctx, p.ID); err != nil {
 		return err
 	}
-	if err := s.perms.DeleteByProject(ctx, p.ID); err != nil {
+	if err := s.submissions.DeleteByProject(ctx, p.ID); err != nil {
+		return err
+	}
+	if err := s.bumped.DeleteByProject(ctx, p.ID); err != nil {
 		return err
 	}
 	if err := s.projects.Delete(ctx, p.ID); err != nil {

@@ -11,7 +11,10 @@ GET    /v1/auth/me
 GET    /v1/projects            POST /v1/projects
 GET    /v1/projects/{id}       DELETE /v1/projects/{id}      (id or slug)
 GET    /v1/projects/{id}/snapshots          POST create snapshot
-GET    /v1/projects/{id}/snapshots/{version}  ("latest" allowed)
+GET    /v1/projects/{id}/snapshots/{version}  ("latest" allowed; sub_... reads a contribution)
+POST   /v1/projects/{id}/submissions        GET list (?all=1)       contributor push / creator review
+GET    /v1/submissions/{id}                 POST /v1/submissions/{id}/dismiss
+GET    /v1/projects/{id}/bumped (?all=1)    POST /v1/projects/{id}/bumped/{ref}/restore
 DELETE /v1/snapshots/{id}
 GET    /v1/snapshots/{id}/manifest
 GET    /v1/snapshots/{id}/archive

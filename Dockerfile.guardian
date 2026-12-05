@@ -1,8 +1,14 @@
-FROM golang:1.24 AS build
+# Builds on the host's architecture and cross-compiles, so multi-arch images
+# do not need to run the Go toolchain under emulation.
+FROM --platform=$BUILDPLATFORM golang:1.24 AS build
+ARG TARGETOS
+ARG TARGETARCH
+ARG VERSION=dev
 WORKDIR /src
 COPY guardian/ ./
-RUN CGO_ENABLED=0 go build -ldflags "-s -w" -o /out/guardian-server ./cmd/guardian-server \
- && CGO_ENABLED=0 go build -ldflags "-s -w" -o /out/gdrn ./cmd/gdrn
+ENV CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH
+RUN go build -trimpath -ldflags "-s -w -X github.com/drexx-technologies/guardian/internal/version.Version=${VERSION}" -o /out/guardian-server ./cmd/guardian-server \
+ && go build -trimpath -ldflags "-s -w -X github.com/drexx-technologies/guardian/internal/version.Version=${VERSION}" -o /out/gdrn ./cmd/gdrn
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/guardian-server /usr/local/bin/guardian-server

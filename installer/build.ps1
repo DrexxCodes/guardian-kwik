@@ -2,7 +2,7 @@
 .SYNOPSIS
   Builds the Guardian and Kwik installer (payload + Inno Setup compile).
 .DESCRIPTION
-  Needs Go 1.24+ and Inno Setup 6.3+ (ISCC.exe) on Windows.
+  Needs Go 1.24+ and Inno Setup 6.3+ or 7 (ISCC.exe) on Windows.
   Output: installer\output\GuardianKwik-Setup-<version>.exe
 .EXAMPLE
   .\build.ps1 -Version 0.3.0
@@ -21,14 +21,20 @@ $payload = Join-Path $here "payload"
 if (-not (Get-Command go -ErrorAction SilentlyContinue)) { throw "Go is not installed or not on PATH (need 1.24+)." }
 
 if (-not $Iscc) {
-  $candidates = @(
-    "$env:ProgramFiles(x86)\Inno Setup 6\ISCC.exe",
-    "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
-    "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
-  )
+  # Note ${env:ProgramFiles(x86)}: the braces are required because of the parentheses.
+  $candidates = @()
+  foreach ($ver in @("7", "6")) {
+    $candidates += "${env:ProgramFiles(x86)}\Inno Setup $ver\ISCC.exe"
+    $candidates += "${env:ProgramFiles}\Inno Setup $ver\ISCC.exe"
+    $candidates += "${env:LOCALAPPDATA}\Programs\Inno Setup $ver\ISCC.exe"
+  }
   $Iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+  if (-not $Iscc) {
+    $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+    if ($cmd) { $Iscc = $cmd.Source }
+  }
 }
-if (-not $Iscc) { throw "Inno Setup 6 (ISCC.exe) not found. Install it from https://jrsoftware.org/isdl.php or pass -Iscc <path>." }
+if (-not $Iscc) { throw "Inno Setup (ISCC.exe) not found. Install Inno Setup 6.3+ or 7 from https://jrsoftware.org/isdl.php, put ISCC.exe on PATH, or pass -Iscc <path>." }
 
 if (Test-Path $payload) { Remove-Item $payload -Recurse -Force }
 New-Item -ItemType Directory -Force -Path (Join-Path $payload "info") | Out-Null

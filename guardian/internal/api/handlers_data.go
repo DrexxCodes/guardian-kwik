@@ -31,13 +31,19 @@ func (s *Server) createSnapshot(w http.ResponseWriter, r *http.Request, actor do
 	if err := readJSON(w, r, &req, maxManifestBody); err != nil {
 		return err
 	}
-	sn, err := s.d.Snapshots.Register(r.Context(), actor, r.PathValue("id"), snapshots.RegisterRequest{
-		Version: req.Version, ArchiveHash: req.ArchiveHash, MachineID: req.MachineID, Manifest: req.Manifest,
+	res, err := s.d.Snapshots.Register(r.Context(), actor, r.PathValue("id"), snapshots.RegisterRequest{
+		Version: req.Version, Channel: req.Channel, Message: req.Message, ArchiveHash: req.ArchiveHash,
+		MachineID: req.MachineID, Manifest: req.Manifest, Force: req.Force, Approves: req.Approves,
 	})
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusCreated, toSnapshot(sn))
+	out := toSnapshot(res.Snapshot)
+	out.RenamedFrom = res.RenamedFrom
+	if res.Bumped != nil {
+		out.BumpedRef = strconv.Itoa(res.Bumped.Seq)
+	}
+	writeJSON(w, http.StatusCreated, out)
 	return nil
 }
 

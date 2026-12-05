@@ -10,6 +10,15 @@
 #ifndef MyAppVersion
   #define MyAppVersion "0.3.0"
 #endif
+; The Windows file-version field must be numeric, so a pre-release such as
+; 1.0.7-beta.1 uses 1.0.7 there. The full text stays in the wizard and file name.
+#ifndef MyAppVersionInfo
+  #if Pos("-", MyAppVersion) > 0
+    #define MyAppVersionInfo Copy(MyAppVersion, 1, Pos("-", MyAppVersion) - 1)
+  #else
+    #define MyAppVersionInfo MyAppVersion
+  #endif
+#endif
 #define MyAppName "Guardian and Kwik"
 #define MyPublisher "Drexx Technologies"
 
@@ -35,7 +44,7 @@ ArchitecturesAllowed=x64compatible or arm64
 ArchitecturesInstallIn64BitMode=x64compatible or arm64
 ChangesEnvironment=yes
 UninstallDisplayName={#MyAppName}
-VersionInfoVersion={#MyAppVersion}
+VersionInfoVersion={#MyAppVersionInfo}
 VersionInfoCompany={#MyPublisher}
 VersionInfoDescription={#MyAppName} Setup
 
@@ -66,6 +75,7 @@ Source: "payload\amd64\guardian-server.exe"; DestDir: "{app}\guardian\bin"; Comp
 Source: "payload\arm64\guardian-server.exe"; DestDir: "{app}\guardian\bin"; Components: guardian\server; Check: IsArm64; Flags: ignoreversion
 Source: "scripts\start-guardian-server.cmd"; DestDir: "{app}\guardian\scripts"; Components: guardian\server; Flags: ignoreversion
 Source: "scripts\create-admin.ps1"; DestDir: "{app}\guardian\scripts"; Components: guardian\server; Flags: ignoreversion
+Source: "scripts\create-user.ps1"; DestDir: "{app}\guardian\scripts"; Components: guardian\server; Flags: ignoreversion
 Source: "payload\info\guardian.txt"; DestDir: "{app}\docs"; DestName: "INSTALL-Guardian.txt"; Components: guardian; Flags: ignoreversion
 ; Kwik
 Source: "payload\amd64\kwik.exe"; DestDir: "{app}\kwik\bin"; Components: kwik; Check: not IsArm64; Flags: ignoreversion
@@ -78,6 +88,7 @@ Source: "payload\info\kwik.txt"; DestDir: "{tmp}"; Flags: dontcopy
 [Icons]
 Name: "{group}\Guardian Server"; Filename: "{app}\guardian\scripts\start-guardian-server.cmd"; WorkingDir: "{app}\guardian\scripts"; Components: guardian\server
 Name: "{group}\Create Guardian admin user"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\guardian\scripts\create-admin.ps1"""; Components: guardian\server
+Name: "{group}\Create Guardian user (contributor)"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\guardian\scripts\create-user.ps1"""; Components: guardian\server
 Name: "{group}\Guardian guide"; Filename: "{app}\docs\INSTALL-Guardian.txt"; Components: guardian
 Name: "{group}\Kwik guide"; Filename: "{app}\docs\INSTALL-Kwik.txt"; Components: kwik
 Name: "{group}\Uninstall Guardian and Kwik"; Filename: "{uninstallexe}"

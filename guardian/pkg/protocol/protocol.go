@@ -59,6 +59,18 @@ type Client interface {
 	// DownloadArchive streams the archive and reports its size (-1 if unknown).
 	DownloadArchive(ctx context.Context, snapshotID string) (io.ReadCloser, int64, error)
 
+	// SubmitSnapshot is how a contributor pushes: it creates a pending
+	// submission for the creator, never a version.
+	SubmitSnapshot(ctx context.Context, project string, req models.SubmitRequest) (models.SubmissionResponse, error)
+	// ListSubmissions returns pending submissions (all of them if all is set).
+	// The creator sees everyone's, a contributor only their own.
+	ListSubmissions(ctx context.Context, project string, all bool) ([]models.SubmissionResponse, error)
+	GetSubmission(ctx context.Context, id string) (models.SubmissionResponse, error)
+	DismissSubmission(ctx context.Context, id string) (models.SubmissionResponse, error)
+	// ListBumped and RestoreBumped manage versions replaced by forced pushes.
+	ListBumped(ctx context.Context, project string, all bool) ([]models.BumpedResponse, error)
+	RestoreBumped(ctx context.Context, project, ref, version string) (models.RestoreBumpedResponse, error)
+
 	MissingObjects(ctx context.Context, hashes []string) ([]string, error)
 	PutObject(ctx context.Context, hash string, r io.Reader, size int64) error
 	HasArchive(ctx context.Context, hash string) (bool, error)

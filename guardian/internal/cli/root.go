@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/drexx-technologies/guardian/internal/app"
@@ -24,10 +25,13 @@ type Runtime struct {
 	Version  string
 	// IsTTY reports whether stderr is an interactive terminal.
 	IsTTY bool
+	// ColorOut and ColorErr say whether stdout and stderr may carry ANSI
+	// colors (a terminal that supports them, NO_COLOR not set).
+	ColorOut, ColorErr bool
 }
 
 // Options are the global flags every command accepts.
-type Options struct{ JSON, Quiet, Verbose bool }
+type Options struct{ JSON, Quiet, Verbose, NoColor bool }
 
 // Command is a node in the command tree.
 type Command struct {
@@ -51,6 +55,13 @@ type Call struct {
 // Str returns a string flag value.
 func (c *Call) Str(name string) string { return c.Flags.Lookup(name).Value.String() }
 
+// Int returns an integer flag; a malformed value cannot get here because the
+// flag package rejects it while parsing.
+func (c *Call) Int(name string) int {
+	n, _ := strconv.Atoi(c.Flags.Lookup(name).Value.String())
+	return n
+}
+
 // Bool returns a bool flag value.
 func (c *Call) Bool(name string) bool { return c.Flags.Lookup(name).Value.String() == "true" }
 
@@ -69,6 +80,7 @@ func Execute(ctx context.Context, rt *Runtime, args []string) int {
 	fs.BoolVar(&opts.JSON, "json", false, "machine-readable JSON output")
 	fs.BoolVar(&opts.Quiet, "quiet", false, "suppress progress output")
 	fs.BoolVar(&opts.Verbose, "verbose", false, "show detailed errors")
+	fs.BoolVar(&opts.NoColor, "no-color", false, "disable colored output (also honors NO_COLOR)")
 	if cmd.Setup != nil {
 		cmd.Setup(fs)
 	}
@@ -162,7 +174,11 @@ func printHelp(w io.Writer, cmd *Command, fs *flag.FlagSet, path string) {
 	}
 	fmt.Fprintln(w, "\nFlags:")
 	fs.VisitAll(func(f *flag.Flag) {
-		fmt.Fprintf(w, "  --%-18s %s\n", f.Name, f.Usage)
+		name := "--" + f.Name
+		if len(f.Name) == 1 {
+			name = "-" + f.Name
+		}
+		fmt.Fprintf(w, "  %-20s %s\n", name, f.Usage)
 	})
 }
 

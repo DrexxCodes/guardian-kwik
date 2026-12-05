@@ -14,15 +14,20 @@ import (
 
 // Audited actions.
 const (
-	ActionLogin             = "login"
-	ActionLogout            = "logout"
-	ActionSnapshotCreated   = "snapshot_created"
-	ActionSnapshotDownload  = "snapshot_downloaded"
-	ActionSnapshotDeleted   = "snapshot_deleted"
-	ActionProjectCreated    = "project_created"
-	ActionProjectDeleted    = "project_deleted"
-	ActionMachineRegistered = "machine_registered"
-	ActionUserCreated       = "user_created"
+	ActionLogin               = "login"
+	ActionLogout              = "logout"
+	ActionSnapshotCreated     = "snapshot_created"
+	ActionSnapshotDownload    = "snapshot_downloaded"
+	ActionSnapshotDeleted     = "snapshot_deleted"
+	ActionProjectCreated      = "project_created"
+	ActionProjectDeleted      = "project_deleted"
+	ActionMachineRegistered   = "machine_registered"
+	ActionUserCreated         = "user_created"
+	ActionSnapshotBumped      = "snapshot_bumped"
+	ActionSnapshotRestored    = "snapshot_restored"
+	ActionSubmissionCreated   = "submission_created"
+	ActionSubmissionApproved  = "submission_approved"
+	ActionSubmissionDismissed = "submission_dismissed"
 )
 
 // Recorder records audit entries. Implementations must not fail callers.

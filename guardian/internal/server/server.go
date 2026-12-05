@@ -70,9 +70,9 @@ func New(cfg Config) (*Server, error) {
 
 	rec := audit.NewRecorder(store.Audit(), cfg.Logger)
 	authSvc := auth.NewService(store.Users(), store.Sessions(), auth.NewPBKDF2Hasher(cfg.PasswordIterations), rec)
-	authz := auth.NewAuthorizer(store.Permissions())
-	projSvc := projects.NewService(store.Projects(), store.Snapshots(), store.Permissions(), authz, rec)
-	snapSvc := snapshots.NewService(store.Snapshots(), projSvc, objs, arts, rec)
+	authz := auth.NewAuthorizer(store.Projects())
+	projSvc := projects.NewService(store.Projects(), store.Snapshots(), store.Submissions(), store.Bumped(), authz, rec)
+	snapSvc := snapshots.NewService(store.Snapshots(), store.Submissions(), store.Bumped(), projSvc, objs, arts, rec)
 	objSvc := objects.NewService(objs, arts, authz)
 	machSvc := machines.NewService(store.Machines(), rec)
 

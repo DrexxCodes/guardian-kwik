@@ -8,7 +8,10 @@ import (
 	"testing"
 
 	"github.com/drexx-technologies/guardian/internal/app"
+	"github.com/drexx-technologies/guardian/internal/config"
 	"github.com/drexx-technologies/guardian/pkg/gerr"
+	"github.com/drexx-technologies/guardian/pkg/models"
+	"github.com/drexx-technologies/guardian/pkg/protocol"
 )
 
 var ctx = context.Background()
@@ -123,12 +126,40 @@ func TestPushIsIdempotentAndDeduplicates(t *testing.T) {
 	if second.UploadedObjects != 1 || second.SkippedObjects != 3 {
 		t.Fatalf("dedup failed: uploaded %d skipped %d", second.UploadedObjects, second.SkippedObjects)
 	}
-	// Versions are immutable: reusing one is a conflict.
+	// Versions are immutable: reusing a name never touches the old version,
+	// the new content gets the next free suffix (-a, then -b).
 	a.write("src/main.ts", "export const x = 3\n", 0o644)
-	_, err = a.app.Push(ctx, a.work, app.PushOptions{Version: "1.0.1"}, app.NopReporter{})
-	if !errors.Is(err, gerr.ErrVersionExists) {
-		t.Fatalf("want ErrVersionExists, got %v", err)
+	third, err := a.app.Push(ctx, a.work, app.PushOptions{Version: "1.0.1"}, app.NopReporter{})
+	if err != nil || third.Snapshot.Version != "1.0.1-a" || third.Snapshot.RenamedFrom != "1.0.1" {
+		t.Fatalf("want 1.0.1-a renamed from 1.0.1, got %+v %v", third.Snapshot, err)
 	}
+	a.write("src/main.ts", "export const x = 4\n", 0o644)
+	fourth, err := a.app.Push(ctx, a.work, app.PushOptions{Version: "1.0.1"}, app.NopReporter{})
+	if err != nil || fourth.Snapshot.Version != "1.0.1-b" {
+		t.Fatalf("want 1.0.1-b, got %+v %v", fourth.Snapshot, err)
+	}
+	conn, _ := a.app.Connect(config.Project{})
+	old, err := conn.Client.GetSnapshot(ctx, "demo", "1.0.1")
+	if err != nil || old.ManifestHash != second.Snapshot.ManifestHash {
+		t.Fatalf("the original 1.0.1 must be untouched: %+v %v", old, err)
+	}
+	// Straight at the API a taken name is renamed too, never an error.
+	snap, err := conn.Client.CreateSnapshot(ctx, "demo", models.CreateSnapshotRequest{
+		Version: "1.0.1", ArchiveHash: fourth.Snapshot.ArchiveHash,
+		Manifest: mustManifest(t, conn.Client, fourth.Snapshot.ID),
+	})
+	if err != nil || snap.Version != "1.0.1-c" {
+		t.Fatalf("want 1.0.1-c, got %+v %v", snap, err)
+	}
+}
+
+func mustManifest(t *testing.T, c protocol.Client, id string) models.Manifest {
+	t.Helper()
+	m, err := c.GetManifest(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
 }
 
 func TestRestoreNeverSilentlyOverwritesLocalChanges(t *testing.T) {

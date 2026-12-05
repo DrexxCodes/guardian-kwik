@@ -32,6 +32,10 @@ func main() {
 		Out: os.Stdout, Err: os.Stderr, In: os.Stdin, Cwd: cwd, Version: version.Version,
 		App:   app.New(home, version.Version, os.Getenv, factory),
 		IsTTY: isTTY(os.Stderr),
+		// Color only on real terminals, honoring NO_COLOR; enableVT switches on
+		// ANSI processing in Windows consoles (no-op elsewhere).
+		ColorOut: colorSupported(isTTY(os.Stdout), os.Getenv) && enableVT(os.Stdout),
+		ColorErr: colorSupported(isTTY(os.Stderr), os.Getenv) && enableVT(os.Stderr),
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

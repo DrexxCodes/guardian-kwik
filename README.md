@@ -19,7 +19,7 @@ This release (v0.3.0) contains:
 - **Kwik v0.2.0**: package store, npm registry, `init`, `install`, `add`, `remove`, `link`, `run`, `exec`, `runtime` (Node.js management), `list` and `clean`.
 - **Windows installer** that installs Guardian, Kwik, or both. See the [installation guide](#installation-guide).
 
-Still planned: mDNS discovery, Guardian packages, `diff`, tags, GC, the Guardian and Kwik integration, Kwik View, package lifecycle scripts and workspaces (see Roadmap).
+Still planned: mDNS discovery, Guardian packages, tags, GC, the Guardian and Kwik integration, Kwik View, package lifecycle scripts and workspaces (see Roadmap).
 
 ## Architecture in one picture
 
@@ -130,7 +130,8 @@ Full guide: [docs/getting-started/kwik.md](docs/getting-started/kwik.md).
 ## First Guardian server
 
 ```bash
-guardian-server admin create jerry        # prompts for a password (or GUARDIAN_ADMIN_PASSWORD)
+guardian-server admin create jerry        # server operator; prompts for a password (or GUARDIAN_ADMIN_PASSWORD)
+guardian-server user create alice         # a teammate (or GUARDIAN_USER_PASSWORD)
 guardian-server --addr :8787 --data ./guardian-data
 ```
 
@@ -154,6 +155,58 @@ gdrn projects list
 gdrn pull my-project@1.0.0     # extracts into ./my-project
 ```
 
+## Creator and contributor
+
+Every project has two roles. The **creator** (`ctor`) is whoever made the project by pushing it first. Everyone else on the server is a **contributor** (`ctbr`): they can read and pull everything, but their pushes do not become versions. They wait for the creator.
+
+```bash
+# contributor
+gdrn push -m "Fix the login bug"        # Submitted for review as contribution #1
+
+# creator
+gdrn pending                            # who sent what, and their message
+gdrn pending pull 1                     # download it to review
+gdrn push --version 1.1.0 --approve 1   # accept: push it back as a version
+gdrn pending dismiss 1                  # or decline
+```
+
+Server admins (`admin create`) act as creator everywhere. Details: [docs/guardian/authorization.md](docs/guardian/authorization.md) and [docs/guardian/contributions.md](docs/guardian/contributions.md).
+
+## Versions, channels and `--force`
+
+```bash
+gdrn push --version 1.0.7 --alpha       # 1.0.7-alpha
+gdrn push --version 1.0.7 --beta        # 1.0.7-beta
+gdrn push --version 1.0.7 --rc          # 1.0.7-rc
+gdrn push --version 1.0.7 --prime       # 1.0.7, the stable release
+gdrn push --version 1.0.7               # already taken? you get 1.0.7-a, then -b, ...
+gdrn push --version 1.0.7 --force       # replace it; the old one is kept
+gdrn bumped                             # list replaced versions
+gdrn bumped restore 1                   # bring one back as 1.0.7-a (or --version V)
+```
+
+Details: [docs/guardian/versions.md](docs/guardian/versions.md).
+
+## See what changed
+
+```bash
+gdrn diff                           # A/M/D list against the latest snapshot
+gdrn diff 1.0.0                     # compare with an older version instead
+gdrn diff --zip ../changes.zip      # also zip the added and modified files
+```
+
+```text
+Comparing with my-project@1.0.0
+
+  A  src/new.ts   4 B
+  M  src/main.ts  4 B
+  D  old.txt
+
+1 added, 1 modified, 1 removed
+```
+
+`A` is a new file (green in a terminal), `M` a file whose contents changed (yellow; compared by SHA-256, not by date) and `D` a file that was in the snapshot but is gone (red). The zip holds only the `A` and `M` files at their project paths, so you can unzip it over another copy of the project. Deleted files cannot be put in a zip, so they are listed but left out. `diff` needs the server (it fetches the snapshot's manifest) and uses the same ignore rules and secret guard as `push`. There is deliberately no `--include-secrets` for `diff`. Write the zip outside the project, or `diff` will list it as a new file next time. Details: [docs/guardian/diff.md](docs/guardian/diff.md).
+
 ## Commands
 
 | Command | What it does |
@@ -162,6 +215,11 @@ gdrn pull my-project@1.0.0     # extracts into ./my-project
 | `gdrn connect <host>` | Verify and save the server address |
 | `gdrn login` / `logout` | Sign in (token stored privately in `~/.guardian/credentials`) |
 | `gdrn status` | Project, connection, latest snapshot, local changes |
+| `gdrn push [--version V] [-m MSG] [--alpha\|--beta\|--rc\|--prime] [--force] [--approve N]` | Creator: publish a version (a taken name becomes `V-a`, `V-b`, ...). Contributor: submit for review |
+| `gdrn pending [show\|pull\|dismiss] [N]` | Contributions waiting for the creator, with their messages |
+| `gdrn bumped [restore N [--version V]]` | Versions replaced by `push --force`, and bringing them back |
+| `gdrn clean [--keep N] [--dry-run] [--yes]` | Free disk space: remove local snapshot archives and leftover temp files (they are rebuilt when needed) |
+| `gdrn diff [version] [--zip FILE]` | List added, modified and removed files since a snapshot; optionally zip the changed files |
 | `gdrn snapshot` | Local snapshot only (works offline) |
 | `gdrn push [--version V]` | Snapshot, upload missing objects and archive, register |
 | `gdrn pull [name@version]` | Download and extract safely |
@@ -171,7 +229,7 @@ gdrn pull my-project@1.0.0     # extracts into ./my-project
 | `gdrn machines list` | Your registered machines |
 | `gdrn server start/status` | Run or check a server |
 
-Every command accepts `--json`, `--quiet`, `--verbose` and `--help`. Environment variables for CI: `GUARDIAN_SERVER`, `GUARDIAN_TOKEN`, `GUARDIAN_HOME`.
+Every command accepts `--json`, `--quiet`, `--verbose`, `--no-color` and `--help`. Color is used only in a terminal and is off when `NO_COLOR` is set. Environment variables for CI: `GUARDIAN_SERVER`, `GUARDIAN_TOKEN`, `GUARDIAN_HOME`.
 
 ## Security (short version)
 
@@ -198,7 +256,7 @@ Start at [docs/README.md](docs/README.md).
 ## Roadmap
 
 1. Guardian core (done)
-2. mDNS discovery, `gdrn tag`, `gdrn diff`, `gdrn gc`, metrics endpoint
+2. mDNS discovery, `gdrn tag`, `gdrn gc`, metrics endpoint
 3. PocketBase repository adapter (see [docs/storage/pocketbase.md](docs/storage/pocketbase.md))
 4. Kwik: package store, npm registry, run/exec, Node runtime management (done). Next: package lifecycle scripts, workspaces, registry auth, `pnpm`/`yarn` lock import, daemon
 5. Guardian + Kwik integration, Kwik View

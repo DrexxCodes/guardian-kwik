@@ -7,51 +7,6 @@ import (
 	"github.com/drexx-technologies/guardian/internal/ids"
 )
 
-type permissionRepo struct{ c *collection[permissionRecord] }
-
-func newPermissionRepo(path string) (*permissionRepo, error) {
-	c, err := openCollection[permissionRecord](path)
-	return &permissionRepo{c: c}, err
-}
-
-func permKey(projectID, userID string) string { return projectID + "|" + userID }
-
-func (r *permissionRepo) Set(_ context.Context, p domain.Permission) error {
-	return r.c.write(func(m map[string]permissionRecord) error {
-		m[permKey(p.ProjectID, p.UserID)] = permissionRecord{ProjectID: p.ProjectID, UserID: p.UserID, Role: string(p.Role)}
-		return nil
-	})
-}
-
-func (r *permissionRepo) Get(_ context.Context, projectID, userID string) (domain.Role, bool, error) {
-	rec, ok := r.c.get(permKey(projectID, userID))
-	if !ok {
-		return "", false, nil
-	}
-	return domain.Role(rec.Role), true, nil
-}
-
-func (r *permissionRepo) ListByUser(_ context.Context, userID string) ([]domain.Permission, error) {
-	var out []domain.Permission
-	for _, rec := range r.c.list() {
-		if rec.UserID == userID {
-			out = append(out, domain.Permission{ProjectID: rec.ProjectID, UserID: rec.UserID, Role: domain.Role(rec.Role)})
-		}
-	}
-	return out, nil
-}
-
-func (r *permissionRepo) DeleteByProject(_ context.Context, projectID string) error {
-	return r.c.write(func(m map[string]permissionRecord) error {
-		for k, rec := range m {
-			if rec.ProjectID == projectID {
-				delete(m, k)
-			}
-		}
-		return nil
-	})
-}
-
 type machineRepo struct{ c *collection[machineRecord] }
 
 func newMachineRepo(path string) (*machineRepo, error) {

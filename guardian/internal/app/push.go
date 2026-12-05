@@ -4,10 +4,13 @@ import (
 	"archive/zip"
 	"context"
 	"os"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 
 	"github.com/drexx-technologies/guardian/internal/config"
+	"github.com/drexx-technologies/guardian/internal/domain"
 	"github.com/drexx-technologies/guardian/internal/snapshots"
 	"github.com/drexx-technologies/guardian/pkg/gerr"
 	"github.com/drexx-technologies/guardian/pkg/models"
@@ -32,26 +35,43 @@ func (a *App) Snapshot(ctx context.Context, dir string, opt SnapshotOptions) (st
 // PushOptions control a push.
 type PushOptions struct {
 	Version        string // empty = timestamp version
+	Channel        string // alpha, beta, rc or prime; empty = prime. Creator only.
+	Message        string // note stored with the version, or shown to the creator
+	Force          bool   // replace an existing version of the same name (it is kept as bumped). Creator only.
+	Approve        string // pending contribution (number or id) this push accepts. Creator only.
 	IncludeSecrets bool
 }
 
-// PushResult describes a push.
+// PushResult describes a push. A creator's push creates Snapshot (a version);
+// a contributor's push creates Submission (waiting for the creator).
 type PushResult struct {
-	Project         string                  `json:"project"`
-	Snapshot        models.SnapshotResponse `json:"snapshot"`
-	UploadedObjects int                     `json:"uploaded_objects"`
-	SkippedObjects  int                     `json:"skipped_objects"`
-	ArchiveUploaded bool                    `json:"archive_uploaded"`
-	AlreadyPushed   bool                    `json:"already_pushed"`
+	Project         string                     `json:"project"`
+	Role            string                     `json:"role"`
+	Snapshot        models.SnapshotResponse    `json:"snapshot"`
+	Submission      *models.SubmissionResponse `json:"submission,omitempty"`
+	Approved        *models.SubmissionResponse `json:"approved,omitempty"`
+	UploadedObjects int                        `json:"uploaded_objects"`
+	SkippedObjects  int                        `json:"skipped_objects"`
+	ArchiveUploaded bool                       `json:"archive_uploaded"`
+	AlreadyPushed   bool                       `json:"already_pushed"`
 }
 
 // Push snapshots the project, uploads missing objects and the archive, and
 // registers the snapshot. Objects are streamed from the immutable local
 // archive so they always match the manifest even if files change meanwhile.
+//
+// What registering means depends on the caller's role. The project creator
+// publishes a version (optionally on a channel, optionally replacing a taken
+// name with --force, optionally approving a contribution). A contributor's
+// push becomes a pending submission for the creator.
 func (a *App) Push(ctx context.Context, dir string, opt PushOptions, rep Reporter) (*PushResult, error) {
 	root, pc, err := a.Project(dir)
 	if err != nil {
 		return nil, err
+	}
+	ch, ok := domain.ParseChannel(opt.Channel)
+	if !ok {
+		return nil, gerr.Wrap(gerr.ErrInvalidInput, "unknown channel %q (use alpha, beta, rc or prime)", opt.Channel)
 	}
 	conn, err := a.Connect(pc)
 	if err != nil {
@@ -66,18 +86,62 @@ func (a *App) Push(ctx context.Context, dir string, opt PushOptions, rep Reporte
 	if err != nil {
 		return nil, err
 	}
-	res := &PushResult{Project: proj.Slug}
+	contributor := proj.Role == string(domain.RoleContributor)
+	res := &PushResult{Project: proj.Slug, Role: proj.Role}
+	if contributor {
+		if opt.Channel != "" || opt.Force || opt.Approve != "" {
+			return nil, gerr.Wrap(gerr.ErrInvalidInput, "only the creator of %q can use --alpha, --beta, --rc, --prime, --force or --approve. "+
+				"You are a contributor, so your push is sent to the creator for review (add -m \"what changed\")", proj.Slug)
+		}
+	}
 
-	if opt.Version == "" {
-		existing, err := conn.Client.ListSnapshots(ctx, proj.ID)
+	existing, err := conn.Client.ListSnapshots(ctx, proj.ID)
+	if err != nil {
+		return nil, err
+	}
+	taken := make(map[string]models.SnapshotResponse, len(existing))
+	for _, sn := range existing {
+		taken[sn.Version] = sn
+	}
+	label := ""
+	if !contributor {
+		base := opt.Version
+		if base == "" {
+			base = a.Now().UTC().Format("2006.01.02-1504")
+		}
+		label = snapshots.VersionLabel(base, ch)
+		if err := snapshots.ValidateVersion(label); err != nil {
+			return nil, err
+		}
+	}
+	// Identical content never makes a new version: with no explicit version
+	// it matches any version; with one it matches that version.
+	for _, sn := range existing {
+		if sn.ManifestHash != local.ManifestHash {
+			continue
+		}
+		if opt.Version == "" || contributor || sn.Version == label {
+			res.Snapshot, res.AlreadyPushed = sn, true
+			return res, nil
+		}
+	}
+
+	var approving *models.SubmissionResponse
+	if opt.Approve != "" {
+		sub, err := a.findSubmission(ctx, conn.Client, proj.ID, opt.Approve)
 		if err != nil {
 			return nil, err
 		}
-		for _, s := range existing {
-			if s.ManifestHash == local.ManifestHash {
-				res.Snapshot, res.AlreadyPushed = s, true
-				return res, nil
-			}
+		if sub.Status != "pending" {
+			return nil, gerr.Wrap(gerr.ErrSubmissionClosed, "contribution #%d is already %s", sub.Seq, sub.Status)
+		}
+		approving = &sub
+	}
+	if !contributor {
+		if _, isTaken := taken[label]; isTaken && !opt.Force {
+			free := snapshots.NextFreeVersion(label, func(v string) bool { _, t := taken[v]; return t })
+			rep.Stage("A version like this already exists on the gdrn server, gdrn will make this version " + free + ".\n" +
+				"Hint: if you wanted to completely eviscerate the current version use the --force flag.")
 		}
 	}
 
@@ -116,20 +180,64 @@ func (a *App) Push(ctx context.Context, dir string, opt PushOptions, rep Reporte
 		res.ArchiveUploaded = true
 	}
 
-	version := opt.Version
-	if version == "" {
-		version = a.Now().UTC().Format("2006.01.02-1504")
+	machine := config.LoadMachineID(a.Home, conn.URL)
+	if contributor {
+		rep.Stage("Submitting for review...")
+		sub, err := conn.Client.SubmitSnapshot(ctx, proj.ID, models.SubmitRequest{
+			Version: opt.Version, ArchiveHash: local.ArchiveHash, Manifest: local.Manifest,
+			MachineID: machine, Message: opt.Message,
+		})
+		if err != nil {
+			return nil, err
+		}
+		res.Submission = &sub
+		return res, nil
 	}
 	rep.Stage("Registering snapshot...")
-	snap, err := conn.Client.CreateSnapshot(ctx, proj.ID, models.CreateSnapshotRequest{
-		Version: version, ArchiveHash: local.ArchiveHash, Manifest: local.Manifest,
-		MachineID: config.LoadMachineID(a.Home, conn.URL),
-	})
+	req := models.CreateSnapshotRequest{
+		Version: label, Channel: string(ch), Message: opt.Message, ArchiveHash: local.ArchiveHash,
+		Manifest: local.Manifest, MachineID: machine, Force: opt.Force,
+	}
+	if approving != nil {
+		req.Approves = approving.ID
+	}
+	snap, err := conn.Client.CreateSnapshot(ctx, proj.ID, req)
 	if err != nil {
 		return nil, err
 	}
 	res.Snapshot = snap
+	if approving != nil {
+		if done, err := conn.Client.GetSubmission(ctx, approving.ID); err == nil {
+			res.Approved = &done
+		}
+	}
 	return res, nil
+}
+
+// FindSubmission resolves a contribution by its list number ("3", "#3") or id.
+func (a *App) FindSubmission(ctx context.Context, c protocol.Client, projectID, ref string) (models.SubmissionResponse, error) {
+	return a.findSubmission(ctx, c, projectID, ref)
+}
+
+func (a *App) findSubmission(ctx context.Context, c protocol.Client, projectID, ref string) (models.SubmissionResponse, error) {
+	ref = strings.TrimSpace(ref)
+	if strings.HasPrefix(ref, "sub_") {
+		return c.GetSubmission(ctx, ref)
+	}
+	n, err := strconv.Atoi(strings.TrimPrefix(ref, "#"))
+	if err != nil || n < 1 {
+		return models.SubmissionResponse{}, gerr.Wrap(gerr.ErrInvalidInput, "%q is not a contribution number (see `gdrn pending`)", ref)
+	}
+	list, err := c.ListSubmissions(ctx, projectID, true)
+	if err != nil {
+		return models.SubmissionResponse{}, err
+	}
+	for _, sub := range list {
+		if sub.Seq == n {
+			return sub, nil
+		}
+	}
+	return models.SubmissionResponse{}, gerr.Wrap(gerr.ErrSubmissionNotFound, "no contribution number %d", n)
 }
 
 func uniqueCount(hashes []string) int {

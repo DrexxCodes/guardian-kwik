@@ -2,8 +2,8 @@
 // addressed object and archive stores.
 //
 // Objects are addressed by hash and shared across projects, so access is
-// gated by capability: uploading needs push rights on some project, and
-// reading needs read rights on some project.
+// gated by capability: uploading needs submit rights (every signed-in user
+// has them) and reading needs read rights.
 package objects
 
 import (
@@ -30,7 +30,7 @@ func NewService(o storage.ObjectStore, a storage.ArtifactStore, authz *auth.Auth
 
 // Put stores an object, verifying its content hash.
 func (s *Service) Put(ctx context.Context, actor domain.User, hash string, r io.Reader) (bool, error) {
-	if err := s.authz.CanAny(ctx, actor, auth.ActionSnapshotPush); err != nil {
+	if err := s.authz.CanAny(ctx, actor, auth.ActionSnapshotSubmit); err != nil {
 		return false, err
 	}
 	return s.objects.Put(ctx, hash, r)
@@ -38,7 +38,7 @@ func (s *Service) Put(ctx context.Context, actor domain.User, hash string, r io.
 
 // Has reports whether an object exists.
 func (s *Service) Has(ctx context.Context, actor domain.User, hash string) (bool, error) {
-	if err := s.authz.CanAny(ctx, actor, auth.ActionSnapshotPush); err != nil {
+	if err := s.authz.CanAny(ctx, actor, auth.ActionSnapshotSubmit); err != nil {
 		return false, err
 	}
 	return s.objects.Has(ctx, hash)
@@ -54,7 +54,7 @@ func (s *Service) Get(ctx context.Context, actor domain.User, hash string) (io.R
 
 // Missing returns the subset of hashes the server does not have.
 func (s *Service) Missing(ctx context.Context, actor domain.User, hashes []string) ([]string, error) {
-	if err := s.authz.CanAny(ctx, actor, auth.ActionSnapshotPush); err != nil {
+	if err := s.authz.CanAny(ctx, actor, auth.ActionSnapshotSubmit); err != nil {
 		return nil, err
 	}
 	missing := make([]string, 0)
@@ -80,7 +80,7 @@ func (s *Service) Missing(ctx context.Context, actor domain.User, hashes []strin
 
 // PutArchive stores a snapshot archive, verifying its content hash.
 func (s *Service) PutArchive(ctx context.Context, actor domain.User, hash string, r io.Reader) (bool, error) {
-	if err := s.authz.CanAny(ctx, actor, auth.ActionSnapshotPush); err != nil {
+	if err := s.authz.CanAny(ctx, actor, auth.ActionSnapshotSubmit); err != nil {
 		return false, err
 	}
 	a, err := s.artifacts.Put(ctx, r, storage.ArtifactMetadata{ExpectedHash: hash, Kind: "snapshot-archive"})
@@ -89,7 +89,7 @@ func (s *Service) PutArchive(ctx context.Context, actor domain.User, hash string
 
 // HasArchive reports whether an archive exists.
 func (s *Service) HasArchive(ctx context.Context, actor domain.User, hash string) (bool, error) {
-	if err := s.authz.CanAny(ctx, actor, auth.ActionSnapshotPush); err != nil {
+	if err := s.authz.CanAny(ctx, actor, auth.ActionSnapshotSubmit); err != nil {
 		return false, err
 	}
 	return s.artifacts.Exists(ctx, hash)

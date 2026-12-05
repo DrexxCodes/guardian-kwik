@@ -14,7 +14,8 @@ type Store struct {
 	snapshots   *snapshotRepo
 	users       *userRepo
 	sessions    *sessionRepo
-	permissions *permissionRepo
+	submissions *submissionRepo
+	bumped      *bumpedRepo
 	machines    *machineRepo
 	audit       *auditRepo
 }
@@ -38,7 +39,10 @@ func Open(dir string) (*Store, error) {
 	if s.sessions, err = newSessionRepo(filepath.Join(dir, "sessions.json")); err != nil {
 		return nil, err
 	}
-	if s.permissions, err = newPermissionRepo(filepath.Join(dir, "permissions.json")); err != nil {
+	if s.submissions, err = newSubmissionRepo(filepath.Join(dir, "submissions.json")); err != nil {
+		return nil, err
+	}
+	if s.bumped, err = newBumpedRepo(filepath.Join(dir, "bumped.json")); err != nil {
 		return nil, err
 	}
 	if s.machines, err = newMachineRepo(filepath.Join(dir, "machines.json")); err != nil {
@@ -62,8 +66,11 @@ func (s *Store) Users() repository.UserRepository { return s.users }
 // Sessions returns the session repository.
 func (s *Store) Sessions() repository.SessionRepository { return s.sessions }
 
-// Permissions returns the permission repository.
-func (s *Store) Permissions() repository.PermissionRepository { return s.permissions }
+// Submissions returns the contributor submission repository.
+func (s *Store) Submissions() repository.SubmissionRepository { return s.submissions }
+
+// Bumped returns the repository of versions replaced by forced pushes.
+func (s *Store) Bumped() repository.BumpedRepository { return s.bumped }
 
 // Machines returns the machine repository.
 func (s *Store) Machines() repository.MachineRepository { return s.machines }

@@ -36,17 +36,21 @@ func TestUnauthenticatedRequestsAreRejected(t *testing.T) {
 	}
 }
 
-func TestRoleEnforcementAcrossUsers(t *testing.T) {
+func TestContributorsSeeEverythingButCannotPublishOrDelete(t *testing.T) {
 	e := newEnv(t)
 	e.createUser("alice", false)
 	e.createUser("mallory", false)
 
 	a := e.newDev("alice")
 	a.connectAndLogin(e, "alice")
-	a.init("private-proj")
+	a.init("shared-proj")
 	a.seedNodeProject()
-	if _, err := a.app.Push(ctx, a.work, app.PushOptions{Version: "1.0.0"}, app.NopReporter{}); err != nil {
+	pushed1, err := a.app.Push(ctx, a.work, app.PushOptions{Version: "1.0.0"}, app.NopReporter{})
+	if err != nil {
 		t.Fatal(err)
+	}
+	if pushed1.Role != "ctor" {
+		t.Fatalf("whoever creates the project is its creator, got %q", pushed1.Role)
 	}
 
 	m := e.newDev("mallory")
@@ -55,30 +59,47 @@ func TestRoleEnforcementAcrossUsers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Existence of someone else's project is not revealed.
-	if _, err := conn.Client.GetProject(ctx, "private-proj"); !errors.Is(err, gerr.ErrProjectNotFound) {
-		t.Fatalf("mallory GetProject: %v", err)
+	// Everyone on the server is a contributor: they can see and read it.
+	p, err := conn.Client.GetProject(ctx, "shared-proj")
+	if err != nil || p.Role != "ctbr" {
+		t.Fatalf("mallory GetProject: %+v %v", p, err)
 	}
-	if ps, _ := conn.Client.ListProjects(ctx); len(ps) != 0 {
-		t.Fatalf("mallory sees projects: %v", ps)
+	if ps, _ := conn.Client.ListProjects(ctx); len(ps) != 1 || ps[0].Role != "ctbr" {
+		t.Fatalf("mallory should see the project as a contributor: %v", ps)
 	}
-	if _, err := conn.Client.ListSnapshots(ctx, "private-proj"); !errors.Is(err, gerr.ErrProjectNotFound) {
+	if _, err := conn.Client.ListSnapshots(ctx, "shared-proj"); err != nil {
 		t.Fatalf("mallory ListSnapshots: %v", err)
 	}
-	if _, err := m.app.Restore(ctx, app.RestoreOptions{Project: "private-proj", Dir: m.work}, app.NopReporter{}); !errors.Is(err, gerr.ErrProjectNotFound) {
-		t.Fatalf("mallory Restore: %v", err)
+	if _, err := m.app.Restore(ctx, app.RestoreOptions{Project: "shared-proj", Dir: m.work}, app.NopReporter{}); err != nil {
+		t.Fatalf("mallory may pull: %v", err)
 	}
-	if err := conn.Client.DeleteProject(ctx, "private-proj"); !errors.Is(err, gerr.ErrProjectNotFound) {
+	// ...but cannot publish versions, delete anything or see review state.
+	if _, err := conn.Client.CreateSnapshot(ctx, "shared-proj", models.CreateSnapshotRequest{Version: "9.9.9"}); !errors.Is(err, gerr.ErrPermissionDenied) {
+		t.Fatalf("mallory CreateSnapshot: %v", err)
+	}
+	if err := conn.Client.DeleteProject(ctx, "shared-proj"); !errors.Is(err, gerr.ErrPermissionDenied) {
 		t.Fatalf("mallory DeleteProject: %v", err)
 	}
-	// Mallory has no push rights anywhere, so she cannot even upload objects.
-	if err := conn.Client.PutObject(ctx, hashing.Bytes([]byte("x")), strings.NewReader("x"), 1); !errors.Is(err, gerr.ErrPermissionDenied) {
+	if err := conn.Client.DeleteSnapshot(ctx, pushed1.Snapshot.ID); !errors.Is(err, gerr.ErrPermissionDenied) {
+		t.Fatalf("mallory DeleteSnapshot: %v", err)
+	}
+	if _, err := conn.Client.ListBumped(ctx, "shared-proj", true); !errors.Is(err, gerr.ErrPermissionDenied) {
+		t.Fatalf("mallory ListBumped: %v", err)
+	}
+	if _, err := conn.Client.RestoreBumped(ctx, "shared-proj", "1", ""); !errors.Is(err, gerr.ErrPermissionDenied) {
+		t.Fatalf("mallory RestoreBumped: %v", err)
+	}
+	// Contributors can upload (that is how they submit).
+	if err := conn.Client.PutObject(ctx, hashing.Bytes([]byte("x")), strings.NewReader("x"), 1); err != nil {
 		t.Fatalf("mallory PutObject: %v", err)
 	}
-	// Alice's project still exists.
+	// The project is untouched.
 	aconn, _ := a.app.Connect(config.Project{})
-	if _, err := aconn.Client.GetProject(ctx, "private-proj"); err != nil {
-		t.Fatal(err)
+	if got, err := aconn.Client.GetProject(ctx, "shared-proj"); err != nil || got.Role != "ctor" {
+		t.Fatalf("alice: %+v %v", got, err)
+	}
+	if snaps, _ := aconn.Client.ListSnapshots(ctx, "shared-proj"); len(snaps) != 1 {
+		t.Fatalf("snapshots: %v", snaps)
 	}
 }
 
