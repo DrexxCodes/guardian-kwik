@@ -22,6 +22,7 @@ All notable changes to this project are documented here.
 - API: `POST /v1/projects/{id}/submissions`, `GET /v1/projects/{id}/submissions`, `GET /v1/submissions/{id}`, `POST /v1/submissions/{id}/dismiss`, `GET /v1/projects/{id}/bumped`, `POST /v1/projects/{id}/bumped/{ref}/restore`; snapshot create takes `channel`, `message`, `force`, `approves`; project responses carry `role`.
 
 ### Changed
+- Two tests no longer expect the Unix executable bit to survive on Windows, which has none (found by the first Windows test run in CI). Files pushed from a Windows machine carry no executable bit, so run `chmod +x` on a script after pulling it on Linux or macOS.
 - **Every signed-in user can now see and pull every project.** Before, a project was visible only to its owner and anyone granted a role (which no command could do). If you need groups that cannot see each other's code, run separate servers. See SECURITY.md.
 - The old owner/admin/developer/viewer roles and the permissions store are gone. Existing projects keep their creator; `permissions.json` is no longer read.
 - Pushing a version name that is already taken creates `-a`, `-b`, ... instead of failing with a conflict (the API behaves the same).
@@ -49,7 +50,8 @@ Kwik v0.2.0, plus a Windows installer for Guardian and Kwik. Guardian is unchang
 - End-to-end tests no longer depend on Unix-only syscalls.
 
 ### Known limitations
-- The Inno Setup script has not been compiled or run yet.
+- The Inno Setup script has not been compiled or run yet (no Inno Setup in the build environment). Follow the test checklist in `installer/README.md`.
+- Windows behavior (hard links, `.cmd` shims, `cmd.exe` runner) is cross-compiled and vetted but not run on a real Windows machine.
 - Package lifecycle scripts, workspaces, registry authentication and `pnpm`/`yarn` lock import are still not supported.
 
 ## [0.2.0] - 2026-12-03
@@ -79,7 +81,7 @@ Adds **Kwik v0.1.0**, the local dependency manager. Guardian is unchanged.
 
 ## [0.1.0] - 2026-12-02
 
-First release: Guardian core.
+First release: Guardian core (PRD phases 1 to 4, plus login and machine registration).
 
 ### Added
 - Go module with zero third party dependencies, split into `cmd/`, `internal/` and `pkg/`.

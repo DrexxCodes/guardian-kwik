@@ -163,7 +163,7 @@ jobs:
         run: ./build.ps1 -Version $env:VERSION -GuardianVersion $env:VERSION -KwikVersion $env:VERSION
       - uses: actions/upload-artifact@v4
         with:
-          name: installer
+          name: dist-installer
           path: installer/output/GuardianKwik-Setup-*.exe
           if-no-files-found: error
 
@@ -176,8 +176,11 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+      # Only our own files. Other jobs may upload artifacts of their own (the
+      # Docker build adds a "build record"), and those must not be downloaded.
       - uses: actions/download-artifact@v4
         with:
+          pattern: dist-*
           path: artifacts
           merge-multiple: true
       - name: Checksums and notes
@@ -229,6 +232,10 @@ jobs:
           # "latest" is only moved by normal releases, never by pre-releases
           flavor: latest=auto
       - uses: docker/build-push-action@v6
+        env:
+          # no extra "build record" artifact next to our release files
+          DOCKER_BUILD_RECORD_UPLOAD: "false"
+          DOCKER_BUILD_SUMMARY: "false"
         with:
           context: .
           file: Dockerfile.guardian

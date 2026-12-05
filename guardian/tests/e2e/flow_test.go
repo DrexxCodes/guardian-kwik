@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/drexx-technologies/guardian/internal/app"
@@ -54,7 +55,8 @@ func TestDeveloperAPushDeveloperBPull(t *testing.T) {
 			t.Fatalf("%s: %q %v", rel, b, err)
 		}
 	}
-	if fi, err := os.Stat(filepath.Join(dest, "scripts/dev.sh")); err != nil || fi.Mode().Perm()&0o100 == 0 {
+	// Windows has no executable bit, so only check it where one exists.
+	if fi, err := os.Stat(filepath.Join(dest, "scripts/dev.sh")); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm()&0o100 == 0) {
 		t.Fatalf("executable bit lost: %v %v", fi, err)
 	}
 	// Secrets and ignored directories never travelled.

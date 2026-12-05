@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/drexx-technologies/guardian/pkg/gerr"
@@ -65,8 +66,13 @@ func TestCreateExtractRoundTripAndDeterminism(t *testing.T) {
 		t.Fatalf("extract: %v %v", got, err)
 	}
 	fi, err := os.Stat(filepath.Join(dest, "src", "run.sh"))
-	if err != nil || fi.Mode().Perm() != 0o755 {
-		t.Fatalf("mode not preserved: %v %v", fi, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Windows has no executable bit: its files always report 0666, so there is
+	// nothing to preserve there. Everywhere else the mode must survive.
+	if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o755 {
+		t.Fatalf("mode not preserved: %v", fi)
 	}
 }
 
